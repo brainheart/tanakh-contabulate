@@ -190,7 +190,24 @@
   // --- The lookup box -----------------------------------------------------------
   function wireLookup({ input, results, insert }) {
     if (!input || !results) return;
-    function close() { results.classList.add('is-hidden'); results.innerHTML = ''; }
+    const selected = new Set();
+    let query = input.value;
+    let dismissed = true;
+    let renderTimer;
+    function close() {
+      clearTimeout(renderTimer);
+      results.classList.add('is-hidden');
+      results.innerHTML = '';
+    }
+    function dismiss() { dismissed = true; close(); }
+    function use(text, mode) {
+      selected.clear();
+      dismiss();
+      insert(text, mode);
+    }
+    function useSelected() {
+      if (selected.size) use(buildFormsRegex(coverage(Array.from(selected)).forms), 'regex');
+    }
     function button(className, label, title, onClick) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -209,6 +226,8 @@
       return span;
     }
     function render() {
+      clearTimeout(renderTimer);
+      if (dismissed) return;
       const found = search(input.value);
       results.innerHTML = '';
       if (!input.value.trim()) { close(); return; }
@@ -220,16 +239,52 @@
         results.appendChild(empty);
         return;
       }
+      const actions = document.createElement('div');
+      actions.className = 'lexicon-actions';
+      const useButton = button('lexicon-insert lexicon-use-selected', '',
+        'Put all selected words into one OR pattern in the search box', useSelected);
+      const clearButton = button('lexicon-form lexicon-clear-selection', 'Clear selection',
+        'Uncheck all selected words', () => {
+          selected.clear();
+          results.querySelectorAll('.lexicon-select').forEach(box => { box.checked = false; });
+          results.querySelectorAll('.lexicon-item').forEach(item => item.classList.remove('is-selected'));
+          updateSelection();
+        });
+      const hint = document.createElement('span');
+      hint.className = 'muted lexicon-selection-hint';
+      hint.textContent = 'Tick words to combine their forms in one OR pattern.';
+      function updateSelection() {
+        useButton.textContent = `Use selected (${selected.size})`;
+        useButton.disabled = clearButton.disabled = selected.size === 0;
+      }
+      updateSelection();
+      actions.append(useButton, clearButton, hint);
+      results.appendChild(actions);
       for (const { entry } of found) {
         const item = document.createElement('div');
         item.className = 'lexicon-item';
+        item.classList.toggle('is-selected', selected.has(entry));
         const cover = coverage([entry]);
         const head = document.createElement('div');
         head.className = 'lexicon-head';
+        const selectLabel = document.createElement('label');
+        selectLabel.className = 'lexicon-select-label';
+        selectLabel.title = `Select ${entry.lemma} for a combined pattern`;
+        const select = document.createElement('input');
+        select.type = 'checkbox';
+        select.className = 'lexicon-select';
+        select.setAttribute('aria-label', `Select ${entry.lemma}`);
+        select.checked = selected.has(entry);
+        select.addEventListener('change', () => {
+          if (select.checked) selected.add(entry); else selected.delete(entry);
+          item.classList.toggle('is-selected', select.checked);
+          updateSelection();
+        });
+        selectLabel.appendChild(select);
+        head.appendChild(selectLabel);
         const allTitle = `Insert a pattern matching all ${cover.forms.length} written forms of this word`;
         head.appendChild(button('lexicon-insert', [foreign(entry.lemma, 'lexicon-foreign lexicon-lemma')], allTitle, () => {
-          insert(buildFormsRegex(cover.forms), 'regex');
-          close();
+          use(buildFormsRegex(cover.forms), 'regex');
         }));
         const meaning = document.createElement('span');
         meaning.className = 'lexicon-meaning';
@@ -258,8 +313,7 @@
         for (const [form, count] of entry.forms.slice(0, 8)) {
           const label = [foreign(form), document.createTextNode(` ${formatCellNumber(count)}`)];
           forms.appendChild(button('lexicon-form', label, `Insert only this written form (${ngramGloss(form)})`, () => {
-            insert(form, 'exact');
-            close();
+            use(form, 'exact');
           }));
         }
         if (entry.forms.length > 8) {
@@ -276,8 +330,7 @@
               document.createTextNode(` ${formatCellNumber(family.reduce((sum, e) => sum + e.n, 0))}`)];
             forms.appendChild(button('lexicon-form lexicon-root', label,
               `Insert a pattern matching every word from this root (${family.length} words, ${rootCover.forms.length} forms)`, () => {
-                insert(buildFormsRegex(rootCover.forms), 'regex');
-                close();
+                use(buildFormsRegex(rootCover.forms), 'regex');
               }));
           }
         }
@@ -285,18 +338,53 @@
         results.appendChild(item);
       }
     }
-    input.addEventListener('input', debounce(render, 120));
-    input.addEventListener('focus', () => { if (input.value.trim()) render(); });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') close();
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const first = results.querySelector('.lexicon-insert');
-        if (first) first.click();
+    input.addEventListener('input', () => {
+      if (input.value !== query) { selected.clear(); query = input.value; }
+      // Hide stale suggestions immediately, before the debounced new search.
+      close();
+      dismissed = false;
+      renderTimer = setTimeout(render, 120);
+    });
+    input.addEventListener('focus', () => { dismissed = false; if (input.value.trim()) render(); });
+    input.addEventListener('click', () => {
+      // Escape leaves focus in the input; clicking it should reopen the draft.
+      if (results.classList.contains('is-hidden')) {
+        dismissed = false;
+        if (input.value.trim()) render();
       }
     });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); dismiss(); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        // Search synchronously so Enter never uses a previous query's result.
+        dismissed = false;
+        render();
+        if (selected.size) useSelected();
+        else {
+          const first = results.querySelector('.lexicon-item .lexicon-insert');
+          if (first) first.click();
+        }
+      }
+    });
+    results.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        input.focus();
+        dismiss();
+      }
+    });
+    let pointerStartedInside = false;
+    document.addEventListener('pointerdown', (e) => {
+      pointerStartedInside = results.contains(e.target) || e.target === input;
+    });
     document.addEventListener('click', (e) => {
-      if (!results.contains(e.target) && e.target !== input) close();
+      // Opening the results on focus can shift the page under the pointer.
+      // Keep that opening gesture inside, even if its click is retargeted.
+      // Dismiss after an outside click so its own target can still activate.
+      const startedInside = pointerStartedInside && e.detail > 0;
+      pointerStartedInside = false;
+      if (!startedInside && !results.contains(e.target) && e.target !== input) dismiss();
     });
   }
 

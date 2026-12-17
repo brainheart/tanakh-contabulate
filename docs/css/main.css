@@ -1080,6 +1080,13 @@ tr.pd-name-excluded td {
 .lexicon-results { flex: 1 1 100%; max-height: 24rem; overflow-y: auto; border: 1px solid var(--border, #d9cfb8); border-radius: 6px; background: #fffdf8; }
 .lexicon-item { padding: .6rem .8rem; border-bottom: 1px solid var(--border, #e6dcc6); }
 .lexicon-item:last-child { border-bottom: 0; }
+.lexicon-actions { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; padding: .6rem .8rem; border-bottom: 1px solid var(--border, #d9cfb8); background: #fffdf8; }
+.lexicon-selection-hint { font-size: .88rem; }
+.lexicon-select-label { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; min-height: 2rem; cursor: pointer; vertical-align: middle; }
+.lexicon-select { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--burgundy, #8b1538); cursor: pointer; }
+.lexicon-select:focus-visible { outline: 2px solid var(--burgundy, #8b1538); outline-offset: 3px; }
+.lexicon-item.is-selected { background: #f8f0db; }
+.lexicon-actions button:disabled { opacity: .5; cursor: default; }
 .lexicon-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .8rem; }
 .lexicon-insert { font: inherit; cursor: pointer; padding: .1rem .7rem; border: 1px solid var(--burgundy, #8b1538); border-radius: 6px; background: #fff; color: var(--burgundy, #8b1538); }
 .lexicon-insert:hover, .lexicon-insert:focus-visible { background: var(--burgundy, #8b1538); color: #fff; }
